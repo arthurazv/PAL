@@ -53,7 +53,7 @@ final class ProtocolServiceImpl extends AbstractService {
     @NotNull
     private CompletionStage<Boolean> isPremiumAccount(@NotNull String name) {
         return api.getAccountService().findByName(name)
-                .thenApply(account -> account.isPresent() && account.get().getType() == PALAccount.Type.PREMIUM);
+                .thenApply(account -> account.map(a -> a.getType() == PALAccount.Type.PREMIUM).orElse(null));
     }
 
     @Override

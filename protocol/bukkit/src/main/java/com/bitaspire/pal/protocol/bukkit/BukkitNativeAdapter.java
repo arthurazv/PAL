@@ -152,9 +152,11 @@ final class BukkitNativeAdapter implements BukkitAdapter {
         Long at = challenges.remove(key(name));
         if (at != null && !isExpired(at)) return CompletableFuture.completedFuture(true);
 
-        return premiumName.apply(name).thenCompose(premium -> Boolean.TRUE.equals(premium)
-                ? CompletableFuture.completedFuture(true)
-                : premiumNameLookup.apply(name));
+        return premiumName.apply(name).thenCompose(premium -> {
+            if (Boolean.TRUE.equals(premium)) return CompletableFuture.completedFuture(true);
+            if (Boolean.FALSE.equals(premium)) return CompletableFuture.completedFuture(false);
+            return premiumNameLookup.apply(name);
+        });
     }
 
     void verified(@NotNull String name, @NotNull MojangProfile profile) {
