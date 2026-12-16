@@ -71,8 +71,10 @@ premium:
     enabled: true
     # Protocol mode.
     # Values:
-    # - AUTO: on an offline-mode server with no proxy and no FastLogin, PAL detects premium
-    #   names, including first-time joins, and verifies their sessions with Mojang at login.
+    # - AUTO: on an offline-mode server with no proxy and no FastLogin, PAL only challenges
+    #   names that have a stored PAL account registered as PREMIUM or an active (5-minute)
+    #   pending /premium verification; unknown or offline names go straight to normal offline
+    #   password login with no Mojang check at the login handshake.
     # - PAL_NATIVE: same as AUTO, but runs even when FastLogin is installed.
     # - DISABLED: disable protocol-assisted checks.
     mode: AUTO

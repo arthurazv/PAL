@@ -20,6 +20,7 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Does on an offline-mode server what vanilla does in online-mode, for the names the
@@ -60,12 +61,13 @@ final class NativeLoginHandler extends ChannelInboundHandlerAdapter {
         hello = msg;
         try {
             name = packets.name(msg);
+            UUID uuid = packets.uuid(msg);
             if (ctx.pipeline().get("splitter") == null || ctx.pipeline().get("prepender") == null) {
                 release(ctx);
                 return;
             }
 
-            adapter.shouldChallenge(name).whenComplete((challenged, error) -> ctx.channel().eventLoop().execute(() -> {
+            adapter.shouldChallenge(name, uuid).whenComplete((challenged, error) -> ctx.channel().eventLoop().execute(() -> {
                 if (error != null || !Boolean.TRUE.equals(challenged)) {
                     release(ctx);
                     return;

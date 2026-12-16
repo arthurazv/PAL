@@ -29,7 +29,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
@@ -53,8 +53,13 @@ final class BukkitNativeAdapter implements BukkitAdapter {
     private final BukkitOptions options;
     @NotNull
     private final Function<String, CompletionStage<Boolean>> premiumName;
+    /**
+     * Stored-account premium lookup by the UUID the client reports in its hello packet, used
+     * only as a hint to send the Mojang challenge for renamed premium accounts. Never used
+     * for authentication or account binding.
+     */
     @NotNull
-    private final Function<String, CompletionStage<Boolean>> premiumNameLookup;
+    private final Function<UUID, CompletionStage<Boolean>> premiumUuid;
 
     @Getter(AccessLevel.PACKAGE)
     private final MojangProfileClient client = new MojangProfileClient();
@@ -65,15 +70,6 @@ final class BukkitNativeAdapter implements BukkitAdapter {
     private KeyPair keyPair;
     private Acceptor acceptor;
     private final List<Channel> serverChannels = new ArrayList<>();
-
-    BukkitNativeAdapter(@NotNull Plugin plugin, @NotNull BukkitOptions options,
-                        @NotNull Function<String, CompletionStage<Boolean>> premiumName) {
-        this.plugin = plugin;
-        this.options = options;
-        this.premiumName = premiumName;
-        this.premiumNameLookup = name -> client.findByName(name, options.getTimeoutMillis())
-                .thenApply(Optional::isPresent);
-    }
 
     @NotNull
     @Override
@@ -147,16 +143,28 @@ final class BukkitNativeAdapter implements BukkitAdapter {
         return entry == null || isExpired(entry.at) ? null : entry.identity;
     }
 
+    /**
+     * Decides whether the login handshake sends the Mojang encryption challenge. The client
+     * UUID is only a hint to look up a renamed account's stored premium state; Mojang
+     * hasJoined remains the sole proof and happens in {@code NativeLoginHandler.onKey}.
+     */
     @NotNull
-    CompletionStage<Boolean> shouldChallenge(@NotNull String name) {
+    CompletionStage<Boolean> shouldChallenge(@NotNull String name, @Nullable UUID uuid) {
         Long at = challenges.remove(key(name));
         if (at != null && !isExpired(at)) return CompletableFuture.completedFuture(true);
 
-        return premiumName.apply(name).thenCompose(premium -> {
-            if (Boolean.TRUE.equals(premium)) return CompletableFuture.completedFuture(true);
-            if (Boolean.FALSE.equals(premium)) return CompletableFuture.completedFuture(false);
-            return premiumNameLookup.apply(name);
-        });
+        return premiumName.apply(name)
+                .thenApply(premium -> Boolean.TRUE.equals(premium))
+                .thenCompose(challenge -> challenge
+                        ? CompletableFuture.completedFuture(true)
+                        : uuid == null
+                                ? CompletableFuture.completedFuture(false)
+                                : premiumUuid.apply(uuid)
+                                        .thenApply(Boolean.TRUE::equals)
+                                        .exceptionally(error -> {
+                                            plugin.getLogger().warning("PAL Native login UUID premium lookup failed: " + error);
+                                            return false;
+                                        }));
     }
 
     void verified(@NotNull String name, @NotNull MojangProfile profile) {

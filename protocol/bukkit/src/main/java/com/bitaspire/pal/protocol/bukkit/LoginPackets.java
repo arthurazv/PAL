@@ -4,6 +4,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.Server;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -12,6 +13,7 @@ import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * The three login packets the encryption handshake needs, found by reflection so one jar
@@ -63,6 +65,55 @@ final class LoginPackets {
         } catch (NoSuchMethodException ignored) {
             return (String) value.getClass().getMethod("name").invoke(value);
         }
+    }
+
+    /**
+     * The client UUID the hello packet carries, or null when it cannot be found by reflection.
+     * Used as a hint to decide whether to send the encryption challenge, never for authentication.
+     */
+    @Nullable
+    UUID uuid(@NotNull Object hello) {
+        try {
+            // A direct java.util.UUID field covers the mapped and Mojang-mapped variants alike.
+            for (Field field : hello.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) continue;
+                if (field.getType() == UUID.class) {
+                    field.setAccessible(true);
+                    Object value = field.get(hello);
+                    if (value instanceof UUID) return (UUID) value;
+                }
+            }
+
+            // 1.16.5 and older carry a GameProfile instead of a bare name and UUID.
+            for (Field field : hello.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) continue;
+                if (!field.getType().getSimpleName().equals("GameProfile")) continue;
+
+                field.setAccessible(true);
+                Object profile = field.get(hello);
+                if (profile == null) continue;
+
+                UUID id = profileId(profile, "getId");
+                if (id != null) return id;
+                id = profileId(profile, "getUniqueId");
+                if (id != null) return id;
+                break;
+            }
+        } catch (Exception ignored) {
+            // Older or odd clients may lack any recognizable field; fall through to null.
+        }
+        return null;
+    }
+
+    @Nullable
+    private static UUID profileId(@NotNull Object profile, @NotNull String getter) {
+        try {
+            Object id = profile.getClass().getMethod(getter).invoke(profile);
+            if (id instanceof UUID) return (UUID) id;
+            if (id instanceof String) return UUID.fromString((String) id);
+        } catch (ReflectiveOperationException | IllegalArgumentException ignored) {
+        }
+        return null;
     }
 
     @NotNull

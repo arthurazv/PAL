@@ -32,7 +32,7 @@ final class ProtocolServiceImpl extends AbstractService {
     void reload() {
         if (adapter != null) adapter.stop();
         options = load(plugin());
-        adapter = BukkitAdapters.create(plugin(), options, this::isPremiumAccount);
+        adapter = BukkitAdapters.create(plugin(), options, this::isPremiumAccount, this::isPremiumByUuid);
         adapter.start();
         warnIfUnsupported();
     }
@@ -53,6 +53,12 @@ final class ProtocolServiceImpl extends AbstractService {
     @NotNull
     private CompletionStage<Boolean> isPremiumAccount(@NotNull String name) {
         return api.getAccountService().findByName(name)
+                .thenApply(account -> account.map(a -> a.getType() == PALAccount.Type.PREMIUM).orElse(null));
+    }
+
+    @NotNull
+    private CompletionStage<Boolean> isPremiumByUuid(@NotNull java.util.UUID uniqueId) {
+        return api.getAccountService().findById(uniqueId)
                 .thenApply(account -> account.map(a -> a.getType() == PALAccount.Type.PREMIUM).orElse(null));
     }
 
