@@ -6,3 +6,13 @@ out/
 
 plugin-descriptions/
 local-network/
+node_modules/
+target/
+dist/
+.venv/
+venv/
+__pycache__/
+.parcel-cache/
+.eslintcache
+.DS_Store
+*.class
